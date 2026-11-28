@@ -19,7 +19,6 @@
 import json
 import os
 import tkinter as tk
-from pprint import pprint
 from tkinter import filedialog
 from typing import Any
 
@@ -93,7 +92,9 @@ class F3aZone:
         s.centre = centre
 
     def write(s, path) -> None:
-        with open(path, "w") as fd:
+        if not s.valid():
+            raise ValueError("F3A zone has not been set")
+        with open(path, "w", encoding="utf-8") as fd:
             fd.write("Emailed box data for F3A Zone Pro - please DON'T modify!\n")
             fd.write("1\n")
             fd.write(f"{round(s.pilot.Lat, 7)}\n")
@@ -119,29 +120,27 @@ class FcLog:
 
         # Parse the bin file and work out preferred position message type.
         try:
-            s.log = Ardupilot.parse(
-                bin_file=file_path, types=message_types, zero_time_base=True
-            )
-        except:  # noqa: E722
+            s.log = Ardupilot.parse(bin_file=file_path, types=message_types, zero_time_base=True)
+        except Exception:
             prnt(f"Unable to parse the BIN file at {file_path}")
             prnt("Are you sure it is a valid Ardupilot log?")
             return
 
+        dfs = getattr(s.log, "dfs", {})
         for m in ["POS", "XKF1", "GPS"]:
-            try:
-                s.pos = s.log.dfs[m]
-            except KeyError, AttributeError:
-                s.pos = None
-                s.pos_msg = None
-            else:
+            s.pos = dfs.get(m)
+            if s.pos is not None:
                 s.pos_msg = m
                 break
+        else:
+            s.pos = None
+            s.pos_msg = None
 
         if s.pos is None:
             prnt("BIN file does not contain POS, XKF1 or GPS position messages.")
             prnt("Are you sure it is a valid Ardupilot log?")
             return
-        elif s.pos.TimeUS[len(s.pos.TimeUS) - 1] < 10_000_000:
+        elif s.pos.TimeUS.iloc[-1] < 10_000_000:
             prnt("BIN file does not contain enough position messages.")
             prnt("Are you sure it is a valid Ardupilot log?")
             return
@@ -161,16 +160,16 @@ class FcLog:
 
     def __str__(s):
         if s.is_valid:
-            return f"Position message type: {s.pos_msg}\nOrigin: ({round(s.origin.timeUS / 1_000_000, 1)}s):  {s.origin}"
+            return (
+                f"Position message type: {s.pos_msg}\nOrigin: ({round(s.origin.timeUS / 1_000_000, 1)}s):  {s.origin}"
+            )
         else:
             return "Log is empty or faulty."
 
     @staticmethod
     def nearest_index_to_time_us(df: pd.DataFrame, t_us: int) -> int:
         ts = df.TimeUS.to_numpy()
-        diff = np.fabs(np.subtract(t_us, ts))
-        where = np.where(diff == np.min(diff))
-        return int(where[0][0])
+        return int(np.abs(ts - t_us).argmin())
 
     # ---------------------------------------------------------------------
     # General log methods, dealing with any message type.
@@ -192,8 +191,8 @@ class FcLog:
         data = s.get_msg_log(msg_type)
         if data is not None:
             return [
-                int(data.TimeUS[0]),
-                int(data.TimeUS[len(data.TimeUS) - 1]),
+                int(data.TimeUS.iloc[0]),
+                int(data.TimeUS.iloc[-1]),
             ]
         return None
 
@@ -261,7 +260,7 @@ def open_file() -> None:
     # Get file path using tk dialogue.
     log = None
     file_types = (("Ardupilot BINs", "*.BIN"), ("All files", "*.*"))
-    file_path = tk.filedialog.askopenfilename(
+    file_path = filedialog.askopenfilename(
         title="Open a BIN file",
         initialdir=config["open_file"]["path"],
         filetypes=file_types,
@@ -269,7 +268,7 @@ def open_file() -> None:
     clear()
 
     # Check it exists.
-    if not os.path.exists(file_path):
+    if not file_path or not os.path.isfile(file_path):
         prnt("Please choose a valid FC BIN file")
         return
     prnt(f"Opening {file_path}...")
@@ -299,10 +298,11 @@ Otherwise, it will use the switch transition times.
 
 def extract_box() -> None:
     global log, config, f3az
-    if log is not None and not log.is_valid:
+    if log is None or not log.is_valid:
         prnt("Please open a BIN file to be analysed.")
         return
     prnt()
+    f3az.unset()
 
     # Find times at which to report the location
     rc_channel = config["find_rc_switch_times"]["rc_switch_channel"]
@@ -323,14 +323,13 @@ def extract_box() -> None:
     for t in times:
         if t < t_origin:
             prnt(
-                f"Skippng time {round(t / 1_000_000, 1)}s as it occurs before the origin time ({round(t_origin / 1_000_000, 1)})"
+                f"Skipping time {round(t / 1_000_000, 1)}s as it occurs before the origin time "
+                f"({round(t_origin / 1_000_000, 1)})"
             )
             continue
         p = log.get_pos_at_time_us(t)
         d = log.get_dist_to_origin_m(p)
-        prnt(
-            f"\nPosition at time {round(t / 1_000_000, 1)}s, {round(d, 1)}m from origin:"
-        )
+        prnt(f"\nPosition at time {round(t / 1_000_000, 1)}s, {round(d, 1)}m from origin:")
         prnt(f"{round(p.Lat, 7)}")
         prnt(f"{round(p.Lng, 7)}")
 
@@ -344,13 +343,16 @@ def extract_box() -> None:
         if not found:
             cluster.append(p)
 
-    if len(cluster) == 2:
-        f3az.set(cluster[0], cluster[1])
+    if len(cluster) < 2:
+        prnt("\nFailed to find two positions that are at least 5m apart")
+    else:
+        if len(cluster) > 2:
+            prnt("\nFound more than two positions at least 5m apart, using last two")
+        f3az.set(cluster[-2], cluster[-1])
+
+    if f3az.valid():
         prnt("\nBox extracted:")
         prnt(str(f3az))
-    else:
-        prnt("\nBox position is unclear.")
-        f3az.unset()
 
 
 """
@@ -366,18 +368,14 @@ def find_rc_switch_times() -> list[int]:
     rc_str = f"C{config['find_rc_switch_times']['rc_switch_channel']}"
     switch_times = []
 
-    try:
-        rcin = log.get_msg_log("RCIN")
-        ppm = rcin[rc_str]
-        tim_us = rcin["TimeUS"]
-        assert len(ppm) == len(tim_us)
-    except:
+    rcin = log.get_msg_log("RCIN")
+    if rcin is None or rc_str not in rcin or "TimeUS" not in rcin:
         prnt(f"Log is missing RCIN messages for channel {rc_str}.")
     else:
+        ppm = rcin[rc_str].to_numpy()
+        tim_us = rcin["TimeUS"].to_numpy()
         for i in range(len(ppm) - 1):
-            now = ppm[i]
-            next_now = ppm[i + 1]
-            if (now < 1500 and next_now >= 1500) or (now >= 1500 and next_now < 1500):
+            if (ppm[i] < 1500 <= ppm[i + 1]) or (ppm[i] >= 1500 > ppm[i + 1]):
                 switch_times.append(int(tim_us[i]))
 
     prnt("Found " + str(len(switch_times)) + " switch transitions of channel " + rc_str)
@@ -395,45 +393,64 @@ Hysteresis is applied when coming out of a stationary window.
 
 def find_static_position_times() -> list[int]:
     global config, log
-    cfg = config["find_static_position_times"]
-    window_us = (
-        int(cfg["window_us"])
-        if "window_us" in cfg
-        else int(cfg["window_secs"] * 1_000_000)
-    )
-    tolerance_metres = cfg["tolerance_metres"]
-    hysteresis = cfg["hysteresis"]
-    switch_times = []
 
-    if log is not None:
-        # Step through in 500,000us jumps
-        t_range = log.get_pos_time_range_us()
-        state = "find_start"
-        while (t_range[0] + window_us) < t_range[1]:
-            p0 = log.get_pos_at_time_us(t_range[0])
-            p1 = log.get_pos_at_time_us(t_range[0] + window_us)
-            distance = p0.get_dist_m(p1)
-            match state:
-                case "find_start":
-                    if distance <= tolerance_metres:
-                        start = t_range[0]
-                        state = "find_end"
-                case "find_end":
-                    if distance > tolerance_metres:
-                        end = t_range[0] + window_us
-                        # Bias the actually measurement time towards the end of the period
-                        meas_time = start + ((end - start) * 0.7)
-                        prnt(
-                            f"Stationary between {round(start / 1_000_000, 1)}s and {round(end / 1_000_000, 1)}s, will measure at {round(meas_time / 1_000_000, 1)}s"
-                        )
-                        switch_times.append(int(meas_time))
-                        state = "hysteresis"
-                case "hysteresis":
-                    if distance > (tolerance_metres * hysteresis):
-                        state = "find_start"
-                case _:
+    if log is None or not log.is_valid:
+        return []
+
+    cfg = config["find_static_position_times"]
+    window_us = int(cfg["window_us"]) if "window_us" in cfg else int(cfg["window_secs"] * 1_000_000)
+    tolerance_metres = float(cfg["tolerance_metres"])
+    hysteresis = float(cfg["hysteresis"])
+    flying_altitude_metres = float(cfg.get("flying_altitude_metres", 25))
+    t_range = log.get_pos_time_range_us()
+    origin = log.get_origin()
+    if t_range is None or origin is None:
+        return []
+
+    switch_times = []
+    step_us = 500_000
+    now = t_range[0]
+    state = "find_start"
+    start = now
+    airborne = False
+    while now + window_us <= t_range[1]:
+        p0 = log.get_pos_at_time_us(now)
+        p1 = log.get_pos_at_time_us(now + window_us)
+        if p0 is None or p1 is None:
+            break
+
+        airborne = p0.Alt > origin.Alt + flying_altitude_metres
+        distance = p0.get_dist_m(p1)
+
+        if state == "find_start":
+            if airborne:
+                prnt(f"Search stopped after takeoff ({round(now / 1_000_000, 1)}s)")
+                break
+            if distance <= tolerance_metres:
+                start = now
+                state = "find_end"
+        elif state == "find_end":
+            if distance > tolerance_metres or airborne or now + window_us + step_us > t_range[1]:
+                end = now + window_us
+                meas_time = int(start + ((end - start) * 0.7))
+                prnt(
+                    f"Stationary between {round(start / 1_000_000, 1)}s and "
+                    f"{round(end / 1_000_000, 1)}s, will measure at "
+                    f"{round(meas_time / 1_000_000, 1)}s"
+                )
+                switch_times.append(meas_time)
+                if airborne:
+                    prnt(f"Search stopped after takeoff ({round(now / 1_000_000, 1)}s)")
                     break
-            t_range[0] = t_range[0] + 500_000
+                state = "hysteresis"
+        elif state == "hysteresis" and distance <= tolerance_metres:
+            state = "find_start"
+
+        now += step_us
+
+    if airborne and len(switch_times) > 2:
+        prnt("Discarding last stationary position as it is likely the runway")
+        switch_times.pop()
 
     return switch_times
 
@@ -453,7 +470,7 @@ def save_box() -> None:
         return
 
     # Get file path using tk dialogue.
-    file_path = tk.filedialog.asksaveasfilename(
+    file_path = filedialog.asksaveasfilename(
         title="Save File",
         initialdir=config["open_file"]["path"],
         initialfile=f"{((config['open_file']['file']).split('.'))[0]}.f3a",
@@ -482,17 +499,17 @@ def gps_accuracy():
         prnt("Please open a BIN file to be analysed.")
         return
 
-    try:
-        HAcc = min_avg_max(log.get_msg_log("GPA").HAcc.to_numpy())
-        VAcc = min_avg_max(log.get_msg_log("GPA").VAcc.to_numpy())
-        NSat = min_avg_max(log.get_msg_log("GPS").NSats.to_numpy())
-    except:
+    gpa = log.get_msg_log("GPA")
+    gps = log.get_msg_log("GPS")
+    if gpa is None or gps is None or "HAcc" not in gpa or "VAcc" not in gpa or "NSats" not in gps:
         prnt("\nLog is missing GPS or GPA entries")
-    else:
-        prnt(
-            f"\nAccuracy  (min,avg,max):  H [{HAcc[0]}, {HAcc[1]}, {HAcc[2]}]m   V [{VAcc[0]}, {VAcc[1]}, {VAcc[2]}]m"
-        )
-        prnt(f"Sat Count (min,avg,max):  [{NSat[0]}, {NSat[1]}, {NSat[2]}]")
+        return
+
+    HAcc = min_avg_max(gpa.HAcc.to_numpy())
+    VAcc = min_avg_max(gpa.VAcc.to_numpy())
+    NSat = min_avg_max(gps.NSats.to_numpy())
+    prnt(f"\nAccuracy  (min,avg,max):  H [{HAcc[0]}, {HAcc[1]}, {HAcc[2]}]m   V [{VAcc[0]}, {VAcc[1]}, {VAcc[2]}]m")
+    prnt(f"Sat Count (min,avg,max):  [{NSat[0]}, {NSat[1]}, {NSat[2]}]")
     return
 
 
@@ -511,20 +528,18 @@ def message_rates() -> None:
     prnt()
 
     for msg in config["open_file"]["message_types"]:
-        try:
-            n_msgs = len(log.get_msg_log(msg).index)
-        except:
+        data = log.get_msg_log(msg)
+        if data is None:
             prnt(f"{msg}: not found in the log")
         else:
+            n_msgs = len(data.index)
             t_range_us = log.get_msg_time_range_us(msg)
             period_us = (t_range_us[1] - t_range_us[0]) / n_msgs
             if period_us > 0:
                 freqHz = 1_000_000 / period_us
             else:
                 freqHz = 0
-            prnt(
-                f"{msg}:  {n_msgs} messages at {round(freqHz, 1)}Hz ({round(period_us / 1000, 1)}ms)"
-            )
+            prnt(f"{msg}:  {n_msgs} messages at {round(freqHz, 1)}Hz ({round(period_us / 1000, 1)}ms)")
 
     return
 
@@ -543,8 +558,8 @@ def prnt(st: str = "") -> None:
     try:
         status.insert(tk.END, st + "\n")
         root.update()
-    except:
-        pass
+    except AttributeError, NameError, tk.TclError:
+        return
 
 
 """
@@ -554,7 +569,10 @@ Clear the status window.
 
 def clear():
     global status
-    status.delete("1.0", "end")
+    try:
+        status.delete("1.0", "end")
+    except AttributeError, NameError, tk.TclError:
+        return
 
 
 """
@@ -605,6 +623,7 @@ def create_default_config_file(path: str) -> None:
             "window_us": 8_000_000,
             "tolerance_metres": 1.0,
             "hysteresis": 3,
+            "flying_altitude_metres": 25,
         },
     }
     default_config["open_file"]["path"] = os.path.dirname(os.path.realpath(__file__))
@@ -626,7 +645,7 @@ if __name__ == "__main__":
     f3az = F3aZone()
 
     # If it doesn't exist, create the configuration file.
-    cfgFile = os.path.dirname(os.path.realpath(__file__)) + "\\fcbe_config.json"
+    cfgFile = os.path.join(os.path.dirname(os.path.realpath(__file__)), "fcbe_config.json")
     if not os.path.exists(cfgFile):
         create_default_config_file(cfgFile)
 
