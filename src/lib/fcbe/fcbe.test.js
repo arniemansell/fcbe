@@ -8,7 +8,7 @@ import {
   serializeF3aBox,
 } from "./extract.js";
 import {
-  distance3dMetres,
+  distance2dMetres,
   geodesicDistanceMetres,
   pythonFloatString,
   pythonRound,
@@ -111,17 +111,17 @@ describe("WGS84 geometry", () => {
     );
   });
 
-  it("combines ellipsoidal surface distance with altitude difference", () => {
+  it("measures ellipsoidal surface distance independently of altitude", () => {
     const horizontal = geodesicDistanceMetres(
       { Lat: 0, Lng: 0 },
       { Lat: 0, Lng: 0.001 },
     );
     expect(
-      distance3dMetres(
+      distance2dMetres(
         { Lat: 0, Lng: 0, Alt: 3 },
         { Lat: 0, Lng: 0.001, Alt: 7 },
       ),
-    ).toBeCloseTo(Math.sqrt(horizontal ** 2 + 16), 10);
+    ).toBeCloseTo(horizontal, 10);
   });
 
   it("uses ties-to-even decimal rounding like Python round", () => {
