@@ -2,6 +2,8 @@
 fcbe_config.json
 fcbe_env/
 fcbe.zip
+node_modules/
+npm-debug.log*
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

@@ -1,0 +1,20 @@
+FC Box Extractor includes the following third-party software:
+
+JsDataflashParser
+Copyright and license: GNU General Public License, version 3 or later.
+Source: https://github.com/ThomasDavid0/JsDataflashParser
+Pinned upstream commit: d8967f6e4b4415492ea7d9b1adb1a6dc026f2b75
+Local modifications: FCBE message defaults, explicit worker message selection,
+and DataFlash latitude/longitude scaling for compatibility with pymavlink.
+License text: licenses/JsDataflashParser-GPL-3.0.txt
+
+GeographicLib JavaScript geodesic implementation
+Copyright Charles Karney and contributors.
+License: MIT/X11.
+Source: https://github.com/geographiclib/geographiclib-js
+License text: licenses/GeographicLib-MIT.txt
+
+Svelte
+Copyright Rich Harris and contributors.
+License: MIT.
+License text: licenses/Svelte-MIT.md

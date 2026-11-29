@@ -3,6 +3,28 @@
 ## What is FCBE? ##
 Flight-Coach Box Extractor (FCBE) is a Python application for extracting the F3A box coordinates from a flight-coach/ardupilot .bin file.
 
+The repository also contains a static Svelte web app. It parses selected BIN files locally in the browser with [JsDataflashParser](https://github.com/ThomasDavid0/JsDataflashParser) and does not upload log data.
+
+## Run and build the web app ##
+
+Install Node.js 22 or newer, then run:
+
+~~~powershell
+npm ci
+npm run dev
+~~~
+
+Run the parity-focused JavaScript tests and create the static site:
+
+~~~powershell
+npm test
+npm run build
+~~~
+
+To publish on GitHub Pages, set the repository's Pages source to **GitHub Actions**. The workflow at `.github/workflows/pages.yml` builds and deploys the site on pushes to `main`.
+
+The web app lets you choose stationary-period or RC-switch position detection; the RC channel and selected method are saved in the current browser. Stationary detection parameters are fixed in `STATIC_POSITION_CONSTANTS` in `src/lib/fcbe/config.js`. The uploaded BIN remains local to the browser session. The vendored Dataflash parser is pinned to commit `d8967f6e4b4415492ea7d9b1adb1a6dc026f2b75`; its GPL license is included with its source.
+
 ## How to Install and Run ##
 * Download the latest release zip file (see _Assets_ [here](https://github.com/arniemansell/fcbe/releases)) to a suitable folder e.g., My Documents\fcbe
 * Right click the zip file and do Extract All
