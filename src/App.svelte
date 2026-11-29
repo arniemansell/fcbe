@@ -14,6 +14,7 @@
   let config = loadConfig();
   let extractionMode = config.extraction_mode;
   let rcChannel = config.find_rc_switch_times.rc_switch_channel;
+  let isHelpPage = window.location.hash === "#help";
 
   let fileInput;
   let log = null;
@@ -27,7 +28,15 @@
   let parseAbortController;
   let loadSequence = 0;
 
-  onDestroy(() => parseAbortController?.abort());
+  function syncPageFromHash() {
+    isHelpPage = window.location.hash === "#help";
+  }
+
+  window.addEventListener("hashchange", syncPageFromHash);
+  onDestroy(() => {
+    parseAbortController?.abort();
+    window.removeEventListener("hashchange", syncPageFromHash);
+  });
 
   function persistSettings() {
     config = {
@@ -185,7 +194,7 @@
 </script>
 
 <svelte:head>
-  <title>FC Box Extractor</title>
+  <title>{isHelpPage ? "Help | FC Box Extractor" : "FC Box Extractor"}</title>
 </svelte:head>
 
 <main class="page-shell">
@@ -195,9 +204,86 @@
       <p class="eyebrow">FLIGHT COACH TOOLS</p>
       <h1>FC Box Extractor</h1>
     </div>
+    <nav aria-label="Main navigation">
+      {#if isHelpPage}
+        <a class="button button-quiet button-small" href="#app">Back to extractor</a>
+      {:else}
+        <a class="button button-quiet button-small" href="#help">Help</a>
+      {/if}
+    </nav>
     <span class="privacy-pill"><span></span> Files stay on this device</span>
   </header>
 
+  {#if isHelpPage}
+    <section class="panel help-panel" aria-labelledby="help-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">HELP</p>
+          <h2 id="help-title">Using FC Box Extractor</h2>
+        </div>
+      </div>
+
+      <p class="help-warning">
+        The box extractor will not work if your FC logger is configured in
+        <a
+          href="https://ardupilot.org/plane/docs/common-blackboxlogger.html"
+          target="_blank"
+          rel="noreferrer"
+        >Black Box mode</a>.
+        Black Box mode truncates the log before takeoff and after landing, so it
+        will not contain the box positions you recorded.
+      </p>
+
+      <div class="help-grid">
+        <article>
+          <h3>Preparing logs without an RC connection</h3>
+          <p>
+            If your flight controller does not log RC channels, use stationary
+            periods to record the positions.
+          </p>
+          <ol>
+            <li>Wait for the GPS to lock.</li>
+            <li>Place the model at the pilot's position and leave it stationary for 10 seconds.</li>
+            <li>
+              Place it at your centreline reference position, typically at least
+              25 metres from the pilot, and leave it stationary for 10 seconds.
+            </li>
+            <li>Move it to the runway, wait 10 seconds, then fly.</li>
+          </ol>
+        </article>
+
+        <article>
+          <h3>Preparing logs with an RC connection</h3>
+          <p>
+            If your flight controller logs RC channels, use a spare switch to
+            mark the positions.
+          </p>
+          <ol>
+            <li>Wait for the GPS to lock.</li>
+            <li>Place the model at the pilot's position and flick the switch.</li>
+            <li>
+              Place it at your centreline reference position, typically at least
+              25 metres from the pilot, and flick the switch back.
+            </li>
+            <li>Fly.</li>
+          </ol>
+        </article>
+      </div>
+
+      <div class="help-analysis">
+        <h3>Analysing your log</h3>
+        <ol>
+          <li>Choose or drop an ArduPilot <code>.BIN</code> log.</li>
+          <li>
+            Select stationary-period or RC-switch position detection. Set the RC
+            channel when using the switch method.
+          </li>
+          <li>Extract the box, review the positions, and download the <code>.f3a</code> file.</li>
+          <li>Use the GPS accuracy and message-rate panels for diagnostics.</li>
+        </ol>
+      </div>
+    </section>
+  {:else}
   <section
     class="upload-panel panel"
     aria-label="BIN file drop zone"
@@ -402,6 +488,7 @@
         {/if}
       </article>
     </section>
+  {/if}
   {/if}
 
   <footer>
