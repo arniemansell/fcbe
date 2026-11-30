@@ -55,3 +55,8 @@ The selected detection method and RC channel are saved in the current browser. S
 ## Contact
 
 arnie@spoonwibble.com
+
+## License
+
+FC Box Extractor is licensed under the GNU General Public License, version 3.
+See [LICENSE](./LICENSE) for the full license text.

@@ -43,24 +43,10 @@ code, .mono { font-family: Consolas, "SFMono-Regular", monospace; }
   margin-bottom: 28px;
 }
 
-.brand-mark {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  border: 1px solid rgb(110 231 194 / 42%);
-  border-radius: 14px;
-  color: var(--accent);
-  background: rgb(110 231 194 / 9%);
-  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
-  font-weight: 700;
-}
-
 .topbar h1, h2, h3, p { margin-top: 0; }
 .topbar h1 { margin: 0; font: 600 1.4rem "Segoe UI Variable", "Segoe UI", sans-serif; }
 .eyebrow { margin-bottom: 5px; color: var(--accent); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.13em; }
-.privacy-pill { display: flex; align-items: center; gap: 8px; margin-left: auto; color: #b6c4d2; font-size: 0.82rem; }
-.privacy-pill span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgb(110 231 194 / 65%); }
+.topbar nav { margin-left: auto; }
 
 .panel {
   border: 1px solid var(--stroke);
@@ -89,8 +75,9 @@ h2 { margin-bottom: 0; font: 600 1.2rem "Segoe UI Variable", "Segoe UI", sans-se
 .progress-track div { height: 100%; border-radius: inherit; background: var(--accent); transition: width 180ms ease; }
 .progress-track .indeterminate { width: 38%; animation: slide 1s ease-in-out infinite alternate; }
 @keyframes slide { from { transform: translateX(0); } to { transform: translateX(165%); } }
-.notice, .error { margin: 14px 0 0; font-size: 0.9rem; }
+.notice, .warning, .error { margin: 14px 0 0; font-size: 0.9rem; }
 .notice { color: #b6eadb; }
+.warning { color: #f4d28e; }
 .error { color: var(--danger); }
 
 .summary-grid { display: grid; grid-template-columns: 1fr 0.7fr 1.5fr; gap: 12px; margin: 14px 0; }
@@ -113,6 +100,7 @@ h2 { margin-bottom: 0; font: 600 1.2rem "Segoe UI Variable", "Segoe UI", sans-se
 .extract-button { min-width: 150px; }
 
 .results-panel { margin-bottom: 14px; }
+.result-actions { display: flex; gap: 8px; }
 .table-wrap { width: 100%; margin-top: 18px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem; }
 th { padding: 10px 12px; color: var(--muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -126,6 +114,7 @@ dl div { display: flex; justify-content: space-between; gap: 16px; }
 dt { color: var(--muted); font-size: 0.82rem; }
 dd { margin: 0; font-family: Consolas, monospace; font-size: 0.88rem; }
 .log-messages { display: grid; gap: 7px; margin: 18px 0 0; padding-left: 20px; color: #c0cede; font-size: 0.84rem; }
+.log-messages[hidden] { display: none; }
 
 .help-panel h3 { margin-bottom: 10px; font: 600 1rem "Segoe UI Variable", "Segoe UI", sans-serif; }
 .help-panel p, .help-panel li { color: #c0cede; font-size: 0.9rem; line-height: 1.65; }
@@ -137,7 +126,6 @@ dd { margin: 0; font-family: Consolas, monospace; font-size: 0.88rem; }
 
 .diagnostics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .diagnostic-panel .section-heading { align-items: center; }
-.diagnostic-panel h2 { font-size: 1rem; }
 .diagnostic-panel table { font-size: 0.78rem; }
 .diagnostic-panel td, .diagnostic-panel th { padding: 9px 8px; }
 
@@ -153,7 +141,6 @@ footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 2
 
 @media (max-width: 480px) {
   .topbar { flex-wrap: wrap; }
-  .privacy-pill { width: 100%; margin-left: 62px; }
   .upload-panel, .settings-panel, .results-panel, .diagnostic-panel, .help-panel { padding: 17px; }
   .upload-row { align-items: flex-start; flex-direction: column; }
   .summary-grid { grid-template-columns: 1fr; }

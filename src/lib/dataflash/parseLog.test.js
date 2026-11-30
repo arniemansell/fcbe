@@ -40,6 +40,7 @@ describe("DataFlash message selection", () => {
     });
 
     expect(parseRequest.messages).toContain("IMU");
+    expect(parseRequest.messages).toContain("PARM");
     expect(messages.IMU.TimeUS).toEqual(Float64Array.from([1_000, 2_000]));
     expect(
       calculateMessageRates({ messages }, config.open_file.message_types).find(

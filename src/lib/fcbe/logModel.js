@@ -21,6 +21,14 @@ export function normalizeMessage(messageList) {
   return columns;
 }
 
+export function hasBlackBoxLoggerParameter(messages) {
+  const parameterNames = messages?.PARM?.Name;
+  return (
+    Array.isArray(parameterNames) &&
+    parameterNames.some((name) => String(name).trim() === "ARMING_BBOX_SPD")
+  );
+}
+
 function mergeInstances(messages, baseName) {
   const instances = Object.entries(messages)
     .filter(([name]) => name.startsWith(`${baseName}[`) && name.endsWith("]"))
