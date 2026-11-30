@@ -8,6 +8,7 @@ const PARSER_MESSAGES = [
   "RCIN",
   "ACC",
   "IMU",
+  "PARM",
 ];
 
 export function parseDataflashFile(file, onProgress = () => {}, signal) {

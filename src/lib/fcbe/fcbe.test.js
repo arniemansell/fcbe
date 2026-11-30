@@ -15,6 +15,7 @@ import {
 } from "./geometry.js";
 import {
   createLog,
+  hasBlackBoxLoggerParameter,
   nearestIndex,
   normalizeMessage,
 } from "./logModel.js";
@@ -29,6 +30,18 @@ function positions(times, latitudes, altitudes = times.map(() => 0)) {
 }
 
 describe("DataFlash normalization", () => {
+  it("detects the Black Box logger ARMING_BBOX_SPD parameter", () => {
+    expect(
+      hasBlackBoxLoggerParameter({
+        PARM: { Name: ["ARMING_BBOX_SPD", "OTHER_PARAM"] },
+      }),
+    ).toBe(true);
+    expect(hasBlackBoxLoggerParameter({ PARM: { Name: ["OTHER_PARAM"] } })).toBe(
+      false,
+    );
+    expect(hasBlackBoxLoggerParameter({})).toBe(false);
+  });
+
   it("converts parser milliseconds back to microseconds", () => {
     const message = normalizeMessage({
       time_boot_ms: Float64Array.from([0.5, 1250.25]),

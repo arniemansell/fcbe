@@ -9,7 +9,7 @@
     serializeF3aBox,
   } from "./lib/fcbe/extract.js";
   import { pythonFloatString, pythonRound } from "./lib/fcbe/geometry.js";
-  import { createLog } from "./lib/fcbe/logModel.js";
+  import { createLog, hasBlackBoxLoggerParameter } from "./lib/fcbe/logModel.js";
 
   let config = loadConfig();
   let extractionMode = config.extraction_mode;
@@ -19,11 +19,13 @@
   let fileInput;
   let log = null;
   let extraction = null;
+  let detailsOpen = false;
   let gpsAccuracy = null;
   let messageRates = [];
   let busy = false;
   let progress = { stage: "", percentage: null };
   let notice = "";
+  let warning = "";
   let error = "";
   let parseAbortController;
   let loadSequence = 0;
@@ -68,10 +70,12 @@
     const requestId = ++loadSequence;
     log = null;
     extraction = null;
+    detailsOpen = false;
     gpsAccuracy = null;
     messageRates = [];
     busy = true;
     error = "";
+    warning = "";
     notice = `Reading ${file.name} locally...`;
 
     try {
@@ -83,11 +87,14 @@
       if (requestId !== loadSequence) return;
       const parsedLog = createLog(messages, file.name);
       log = parsedLog;
+      warning = hasBlackBoxLoggerParameter(parsedLog.messages)
+        ? "FC Box Extractor will not work if the logger is in Black Box mode."
+        : "";
       if (!parsedLog.valid) {
         error = parsedLog.error;
         notice = `${file.name} could not be analysed.`;
       } else {
-        notice = `Loaded ${file.name}. Position source: ${parsedLog.positionMessage}.`;
+        notice = "Log loaded.";
       }
     } catch (reason) {
       if (requestId === loadSequence && reason.name !== "AbortError") {
@@ -115,12 +122,13 @@
   function runExtraction() {
     persistSettings();
     extraction = extractBox(log, config);
+    detailsOpen = false;
     if (extraction.error) {
       error = extraction.error;
       notice = "";
     } else {
       error = "";
-      notice = "Box extracted.";
+      notice = "";
     }
   }
 
@@ -146,9 +154,11 @@
     parseAbortController?.abort();
     log = null;
     extraction = null;
+    detailsOpen = false;
     gpsAccuracy = null;
     messageRates = [];
     notice = "";
+    warning = "";
     error = "";
     busy = false;
     progress = { stage: "", percentage: null };
@@ -199,11 +209,7 @@
 
 <main class="page-shell">
   <header class="topbar">
-    <div class="brand-mark" aria-hidden="true">FC</div>
-    <div>
-      <p class="eyebrow">FLIGHT COACH TOOLS</p>
-      <h1>FC Box Extractor</h1>
-    </div>
+    <h1>FC Box Extractor</h1>
     <nav aria-label="Main navigation">
       {#if isHelpPage}
         <a class="button button-quiet button-small" href="#app">Back to extractor</a>
@@ -211,7 +217,6 @@
         <a class="button button-quiet button-small" href="#help">Help</a>
       {/if}
     </nav>
-    <span class="privacy-pill"><span></span> Files stay on this device</span>
   </header>
 
   {#if isHelpPage}
@@ -290,23 +295,20 @@
     ondragover={(event) => event.preventDefault()}
     ondrop={onDrop}
   >
-    <div class="section-heading">
-      <div>
-        <p class="eyebrow">START HERE</p>
-        <h2>Analyse a DataFlash log</h2>
+    {#if log || busy}
+      <div class="section-heading">
+        {#if log}
+          <button class="button button-quiet" onclick={clearLog}>Clear log</button>
+        {:else if busy}
+          <button class="button button-quiet" onclick={clearLog}>Cancel parsing</button>
+        {/if}
       </div>
-      {#if log}
-        <button class="button button-quiet" onclick={clearLog}>Clear log</button>
-      {:else if busy}
-        <button class="button button-quiet" onclick={clearLog}>Cancel parsing</button>
-      {/if}
-    </div>
+    {/if}
     <p class="muted">Choose an ArduPilot <code>.BIN</code> file or drop it here. Parsing happens locally in your browser.</p>
     <div class="upload-row">
       <button class="button button-primary" onclick={() => fileInput?.click()} disabled={busy}>
         {busy ? "Parsing log…" : "Choose BIN file"}
       </button>
-      <span class="muted">No file upload or account required.</span>
       <input
         bind:this={fileInput}
         class="visually-hidden"
@@ -321,6 +323,7 @@
       </div>
     {/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+    {#if warning}<p class="warning" role="alert">{warning}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
 
@@ -342,15 +345,9 @@
     </section>
 
     <section class="panel settings-panel">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">EXTRACTION</p>
-          <h2>Choose how to find box positions</h2>
-        </div>
-      </div>
+      <p class="eyebrow">EXTRACTION</p>
       <div class="settings-grid">
-        <fieldset class="mode-switch">
-          <legend>Position detection method</legend>
+        <fieldset class="mode-switch" aria-label="Detection method">
           <label>
             <input
               type="radio"
@@ -384,15 +381,25 @@
   {/if}
 
   {#if extraction}
-    <section class="panel results-panel">
+    <section class="panel results-panel" aria-label="Extraction results">
       <div class="section-heading">
         <div>
           <p class="eyebrow">EXTRACTION RESULTS</p>
-          <h2>{extraction.box ? "Box positions" : "No box extracted"}</h2>
+          {#if !extraction.box}<h2>No box extracted</h2>{/if}
         </div>
-        {#if extraction.box}
-          <button class="button button-primary" onclick={downloadBox}>Download .f3a</button>
-        {/if}
+        <div class="result-actions">
+          {#if extraction.messages?.length}
+            <button
+              class="button button-quiet"
+              aria-expanded={detailsOpen}
+              aria-controls="extraction-details"
+              onclick={() => (detailsOpen = !detailsOpen)}
+            >{detailsOpen ? "Hide detail" : "Detail"}</button>
+          {/if}
+          {#if extraction.box}
+            <button class="button button-primary" onclick={downloadBox}>Download .f3a</button>
+          {/if}
+        </div>
       </div>
 
       {#if extraction.entries?.length}
@@ -434,7 +441,7 @@
       {/if}
       {#if extraction.error}<p class="error">{extraction.error}</p>{/if}
       {#if extraction.messages?.length}
-        <ul class="log-messages">
+        <ul id="extraction-details" class="log-messages" hidden={!detailsOpen}>
           {#each extraction.messages as message}<li>{message}</li>{/each}
         </ul>
       {/if}
@@ -445,7 +452,7 @@
     <section class="diagnostics-grid">
       <article class="panel diagnostic-panel">
         <div class="section-heading">
-          <div><p class="eyebrow">GPS</p><h2>Accuracy & satellites</h2></div>
+          <div><h2 class="eyebrow">GPS Performance</h2></div>
           <button class="button button-quiet button-small" onclick={showGpsAccuracy}>Calculate</button>
         </div>
         {#if gpsAccuracy}
@@ -464,7 +471,7 @@
 
       <article class="panel diagnostic-panel">
         <div class="section-heading">
-          <div><p class="eyebrow">DATAFLASH</p><h2>Message rates</h2></div>
+          <div><h2 class="eyebrow">Log Message Rates</h2></div>
           <button class="button button-quiet button-small" onclick={showMessageRates}>Calculate</button>
         </div>
         {#if messageRates.length}
