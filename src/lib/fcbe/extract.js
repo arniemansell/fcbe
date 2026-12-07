@@ -85,11 +85,6 @@ export function findStaticPositionTimes(log) {
     now += STEP_US;
   }
 
-  if (airborne && foundTimes.length > 2) {
-    messages.push("Discarding last stationary position as it is likely the runway");
-    foundTimes.pop();
-  }
-
   return { times: foundTimes, messages };
 }
 
@@ -161,17 +156,15 @@ export function extractBox(log, config) {
   }
 
   if (candidates.length > 2) {
-    messages.push("Found more than two positions at least 5m apart, using last two.");
+    messages.push(
+      `Found ${candidates.length} positions at least 5m apart; choose the pilot and centre positions.`,
+    );
   }
 
   return {
     times,
     entries,
     candidates,
-    box: {
-      pilot: candidates[candidates.length - 2],
-      centre: candidates[candidates.length - 1],
-    },
     messages,
   };
 }

@@ -105,6 +105,8 @@ h2 { margin-bottom: 0; font: 600 1.2rem "Segoe UI Variable", "Segoe UI", sans-se
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem; }
 th { padding: 10px 12px; color: var(--muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 td { padding: 12px; border-top: 1px solid #2a3749; white-space: nowrap; }
+.position-choice { width: 70px; text-align: center; }
+.position-choice input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent-strong); vertical-align: middle; }
 .box-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
 .coordinate-card { padding: 15px; border: 1px solid #344258; border-radius: 12px; background: rgb(12 17 27 / 42%); }
 .coordinate-heading { display: flex; align-items: center; justify-content: space-between; }

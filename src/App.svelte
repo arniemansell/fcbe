@@ -19,6 +19,8 @@
   let fileInput;
   let log = null;
   let extraction = null;
+  let selectedPilotIndex = null;
+  let selectedCentreIndex = null;
   let detailsOpen = false;
   let gpsAccuracy = null;
   let messageRates = [];
@@ -70,6 +72,8 @@
     const requestId = ++loadSequence;
     log = null;
     extraction = null;
+    selectedPilotIndex = null;
+    selectedCentreIndex = null;
     detailsOpen = false;
     gpsAccuracy = null;
     messageRates = [];
@@ -122,6 +126,8 @@
   function runExtraction() {
     persistSettings();
     extraction = extractBox(log, config);
+    selectedPilotIndex = null;
+    selectedCentreIndex = null;
     detailsOpen = false;
     if (extraction.error) {
       error = extraction.error;
@@ -154,6 +160,8 @@
     parseAbortController?.abort();
     log = null;
     extraction = null;
+    selectedPilotIndex = null;
+    selectedCentreIndex = null;
     detailsOpen = false;
     gpsAccuracy = null;
     messageRates = [];
@@ -170,6 +178,44 @@
 
   function displayTime(timeUs) {
     return `${displayNumber(timeUs / 1_000_000, 1)}s`;
+  }
+
+  function candidateIndexFor(entry) {
+    return (
+      extraction?.candidates?.findIndex(
+        (candidate) =>
+          candidate.index === entry.position.index &&
+          candidate.TimeUS === entry.position.TimeUS,
+      ) ?? -1
+    );
+  }
+
+  function selectPosition(role, index) {
+    if (role === "pilot") {
+      selectedPilotIndex = index;
+    } else {
+      selectedCentreIndex = index;
+    }
+    updateBoxSelection();
+  }
+
+  function updateBoxSelection() {
+    if (
+      selectedPilotIndex === null ||
+      selectedCentreIndex === null ||
+      selectedPilotIndex === selectedCentreIndex
+    ) {
+      extraction = { ...extraction, box: null };
+      return;
+    }
+
+    extraction = {
+      ...extraction,
+      box: {
+        pilot: extraction.candidates[selectedPilotIndex],
+        centre: extraction.candidates[selectedCentreIndex],
+      },
+    };
   }
 
   function copyCoordinates(position) {
@@ -283,7 +329,10 @@
             Select stationary-period or RC-switch position detection. Set the RC
             channel when using the switch method.
           </li>
-          <li>Extract the box, review the positions, and download the <code>.f3a</code> file.</li>
+          <li>
+            Extract the box, use the radio buttons to choose the pilot and centre
+            positions, then download the <code>.f3a</code> file.
+          </li>
           <li>Use the GPS accuracy and message-rate panels for diagnostics.</li>
         </ol>
       </div>
@@ -385,7 +434,11 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow">EXTRACTION RESULTS</p>
-          {#if !extraction.box}<h2>No box extracted</h2>{/if}
+          {#if extraction.error}
+            <h2>No box extracted</h2>
+          {:else if !extraction.box}
+            <h2>Choose pilot and centre positions</h2>
+          {/if}
         </div>
         <div class="result-actions">
           {#if extraction.messages?.length}
@@ -406,15 +459,47 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Time</th><th>Distance from origin</th><th>Latitude</th><th>Longitude</th></tr>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Distance from origin</th>
+                <th scope="col">Latitude</th>
+                <th scope="col">Longitude</th>
+                <th scope="col" class="position-choice">Pilot</th>
+                <th scope="col" class="position-choice">Centre</th>
+              </tr>
             </thead>
             <tbody>
               {#each extraction.entries as entry}
+                {@const candidateIndex = candidateIndexFor(entry)}
                 <tr>
                   <td>{displayTime(entry.timeUs)}</td>
                   <td>{displayNumber(entry.distanceFromOrigin, 1)} m</td>
                   <td class="mono">{displayNumber(entry.position.Lat, 7)}</td>
                   <td class="mono">{displayNumber(entry.position.Lng, 7)}</td>
+                  <td class="position-choice">
+                    {#if candidateIndex >= 0}
+                      <input
+                        type="radio"
+                        name="pilot-position"
+                        aria-label={`Choose pilot position at ${displayTime(entry.timeUs)}`}
+                        checked={selectedPilotIndex === candidateIndex}
+                        disabled={selectedCentreIndex === candidateIndex}
+                        onchange={() => selectPosition("pilot", candidateIndex)}
+                      />
+                    {/if}
+                  </td>
+                  <td class="position-choice">
+                    {#if candidateIndex >= 0}
+                      <input
+                        type="radio"
+                        name="centre-position"
+                        aria-label={`Choose centre position at ${displayTime(entry.timeUs)}`}
+                        checked={selectedCentreIndex === candidateIndex}
+                        disabled={selectedPilotIndex === candidateIndex}
+                        onchange={() => selectPosition("centre", candidateIndex)}
+                      />
+                    {/if}
+                  </td>
                 </tr>
               {/each}
             </tbody>

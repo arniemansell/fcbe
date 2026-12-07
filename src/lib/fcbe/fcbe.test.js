@@ -171,7 +171,7 @@ describe("FCBE analysis", () => {
     expect(findStaticPositionTimes(log).times).toEqual([14_000_000]);
   });
 
-  it("preserves the current final-stationary-position discard rule", () => {
+  it("retains the final stationary position when takeoff is detected", () => {
     const times = Float64Array.from({ length: 57 }, (_, index) => index * 500_000);
     const latitudes = [];
     const altitudes = [];
@@ -197,8 +197,9 @@ describe("FCBE analysis", () => {
     };
     const result = findStaticPositionTimes(log);
 
-    expect(result.times).toHaveLength(2);
-    expect(result.messages).toContain(
+    expect(result.times).toHaveLength(3);
+    expect(result.times[2]).toBeGreaterThan(result.times[1]);
+    expect(result.messages).not.toContain(
       "Discarding last stationary position as it is likely the runway",
     );
   });
@@ -233,7 +234,7 @@ describe("FCBE analysis", () => {
     expect(rcSwitch.messages).toContain("Found 0 switch transitions of channel C6");
   });
 
-  it("retains the last-two-cluster selection and F3A file format", () => {
+  it("returns detected position candidates without assigning pilot and centre", () => {
     const columns = {
       TimeUS: Float64Array.from([0, 3_000_000, 6_000_000, 9_000_000, 12_000_000, 15_000_000]),
       Lat: Float64Array.from([51, 51, 51.001, 51.002, 51.003, 51.004]),
@@ -250,9 +251,17 @@ describe("FCBE analysis", () => {
       find_static_position_times: {},
     });
 
-    expect(result.box.pilot.Lat).toBe(51.002);
-    expect(result.box.centre.Lat).toBe(51.003);
-    expect(serializeF3aBox(result.box)).toBe(
+    expect(result.box).toBeUndefined();
+    expect(result.candidates.map((candidate) => candidate.Lat)).toEqual([
+      51,
+      51.001,
+      51.002,
+      51.003,
+    ]);
+    expect(serializeF3aBox({
+      pilot: result.candidates[2],
+      centre: result.candidates[3],
+    })).toBe(
       "Emailed box data for F3A Zone Pro - please DON'T modify!\n" +
         "1\n51.002\n-2.0\n51.003\n-2.0\n2.0\n",
     );
