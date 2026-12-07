@@ -171,10 +171,11 @@ describe("FCBE analysis", () => {
     expect(findStaticPositionTimes(log).times).toEqual([14_000_000]);
   });
 
-  it("preserves the current final-stationary-position discard rule", () => {
-    const times = Float64Array.from({ length: 57 }, (_, index) => index * 500_000);
+  it("uses eight seconds above 12 metres per second to detect takeoff", () => {
+    const times = Float64Array.from({ length: 81 }, (_, index) => index * 500_000);
     const latitudes = [];
     const altitudes = [];
+    const speeds = [];
     for (const timeUs of times) {
       const seconds = timeUs / 1_000_000;
       let latitude;
@@ -186,21 +187,48 @@ describe("FCBE analysis", () => {
       else if (seconds < 21) latitude = 0.002 + (seconds - 20) * 0.001;
       else latitude = 0.003;
       latitudes.push(latitude);
-      altitudes.push(seconds >= 21 ? 40 : 0);
+      altitudes.push(40);
+      speeds.push(seconds >= 22 && seconds <= 30 ? 13 : 0);
     }
 
     const log = {
       valid: true,
       positions: positions(times, latitudes, altitudes),
       origin: { Lat: 0, Lng: 0, Alt: 0, TimeUS: 0, index: 0 },
-      timeRangeUs: [0, 28_000_000],
+      timeRangeUs: [0, 40_000_000],
+      messages: {
+        GPS: {
+          TimeUS: times,
+          Spd: Float64Array.from(speeds),
+        },
+      },
     };
     const result = findStaticPositionTimes(log);
 
-    expect(result.times).toHaveLength(2);
-    expect(result.messages).toContain(
-      "Discarding last stationary position as it is likely the runway",
-    );
+    expect(result.times).toHaveLength(4);
+    expect(result.messages).toContain("Search stopped after takeoff (30s)");
+  });
+
+  it("does not detect takeoff at 12 metres per second or before eight seconds", () => {
+    const times = Float64Array.from({ length: 81 }, (_, index) => index * 500_000);
+    const speeds = Float64Array.from(times, (timeUs) => {
+      const seconds = timeUs / 1_000_000;
+      if (seconds >= 22 && seconds < 30) return 13;
+      if (seconds >= 30) return 12;
+      return 0;
+    });
+    const log = {
+      valid: true,
+      positions: positions(times, times.map(() => 51), times.map(() => 40)),
+      origin: { Lat: 51, Lng: 0, Alt: 0, TimeUS: 0, index: 0 },
+      timeRangeUs: [0, 40_000_000],
+      messages: {
+        GPS: { TimeUS: times, Spd: speeds },
+      },
+    };
+
+    const result = findStaticPositionTimes(log);
+    expect(result.messages.some((message) => message.includes("Search stopped after takeoff"))).toBe(false);
   });
 
   it("uses only the selected position detection method", () => {
@@ -233,7 +261,7 @@ describe("FCBE analysis", () => {
     expect(rcSwitch.messages).toContain("Found 0 switch transitions of channel C6");
   });
 
-  it("retains the last-two-cluster selection and F3A file format", () => {
+  it("returns detected position candidates without assigning pilot and centre", () => {
     const columns = {
       TimeUS: Float64Array.from([0, 3_000_000, 6_000_000, 9_000_000, 12_000_000, 15_000_000]),
       Lat: Float64Array.from([51, 51, 51.001, 51.002, 51.003, 51.004]),
@@ -250,9 +278,17 @@ describe("FCBE analysis", () => {
       find_static_position_times: {},
     });
 
-    expect(result.box.pilot.Lat).toBe(51.002);
-    expect(result.box.centre.Lat).toBe(51.003);
-    expect(serializeF3aBox(result.box)).toBe(
+    expect(result.box).toBeUndefined();
+    expect(result.candidates.map((candidate) => candidate.Lat)).toEqual([
+      51,
+      51.001,
+      51.002,
+      51.003,
+    ]);
+    expect(serializeF3aBox({
+      pilot: result.candidates[2],
+      centre: result.candidates[3],
+    })).toBe(
       "Emailed box data for F3A Zone Pro - please DON'T modify!\n" +
         "1\n51.002\n-2.0\n51.003\n-2.0\n2.0\n",
     );

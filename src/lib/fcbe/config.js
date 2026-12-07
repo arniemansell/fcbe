@@ -2,7 +2,8 @@ export const STATIC_POSITION_CONSTANTS = Object.freeze({
   windowUs: 5_000_000,
   movementToleranceMetres: 1.0,
   hysteresis: 3,
-  takeoffAltitudeThresholdMetres: 30,
+  takeoffSpeedThresholdMetresPerSecond: 12,
+  takeoffSpeedDurationUs: 8_000_000,
 });
 
 export const DEFAULT_CONFIG = {

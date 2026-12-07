@@ -46,7 +46,7 @@ If you have your FC hardware logging your RC channels, you can use a spare switc
 ### Analysing your logs
 1. Choose or drop an ArduPilot `.BIN` log.
 2. Select stationary-period or RC-switch position detection. Set the RC channel when using the switch method.
-3. Extract the box, review the positions, and download the `.f3a` file.
+3. Extract the box, use the radio buttons to choose the pilot and centre positions, and download the `.f3a` file.
 4. Use the GPS accuracy and message-rate panels for diagnostics.
 
 ## Configuration

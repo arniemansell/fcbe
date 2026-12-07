@@ -29,41 +29,65 @@ export function findRcSwitchTimes(log, channel) {
   };
 }
 
+function findTakeoffTime(log) {
+  const gps = log?.messages?.GPS;
+  if (!gps?.Spd || !gps.TimeUS) return null;
+
+  const {
+    takeoffSpeedThresholdMetresPerSecond: threshold,
+    takeoffSpeedDurationUs: durationUs,
+  } = STATIC_POSITION_CONSTANTS;
+  const sampleCount = Math.min(gps.Spd.length, gps.TimeUS.length);
+  let speedStartTimeUs = null;
+
+  for (let index = 0; index < sampleCount; index += 1) {
+    const timeUs = Number(gps.TimeUS[index]);
+    if (gps.Spd[index] > threshold) {
+      if (speedStartTimeUs === null) speedStartTimeUs = timeUs;
+      if (timeUs - speedStartTimeUs >= durationUs) return timeUs;
+    } else {
+      speedStartTimeUs = null;
+    }
+  }
+
+  return null;
+}
+
 export function findStaticPositionTimes(log) {
   if (!log?.valid) return { times: [], messages: [] };
 
   const {
     windowUs,
     movementToleranceMetres: tolerance,
-    takeoffAltitudeThresholdMetres: flyingAltitude,
   } = STATIC_POSITION_CONSTANTS;
   const [startTime, endTime] = log.timeRangeUs;
+  const takeoffTimeUs = findTakeoffTime(log);
   const foundTimes = [];
   const messages = [];
   let now = startTime;
   let state = "find_start";
   let start = now;
-  let airborne = false;
 
   while (now + windowUs <= endTime) {
     const p0 = positionAtTime(log, now);
     const p1 = positionAtTime(log, now + windowUs);
     if (!p0 || !p1) break;
 
-    airborne = p0.Alt > log.origin.Alt + flyingAltitude;
+    const takeoffDetected = takeoffTimeUs !== null && now >= takeoffTimeUs;
+    if (takeoffDetected && state !== "find_end") {
+      messages.push(`Search stopped after takeoff (${pythonRound(now / 1_000_000, 1)}s)`);
+      break;
+    }
+
     const distance = distance2dMetres(p0, p1);
 
     if (state === "find_start") {
-      if (airborne) {
-        messages.push(`Search stopped after takeoff (${pythonRound(now / 1_000_000, 1)}s)`);
-        break;
-      }
       if (distance <= tolerance) {
         start = now;
         state = "find_end";
       }
     } else if (state === "find_end") {
-      if (distance > tolerance || airborne || now + windowUs + STEP_US > endTime) {
+      if (distance > tolerance || takeoffDetected || now + windowUs + STEP_US > endTime) {
         const end = now + windowUs;
         const measureTime = Math.trunc(start + (end - start) * 0.7);
         messages.push(
@@ -72,7 +96,7 @@ export function findStaticPositionTimes(log) {
             `${pythonRound(measureTime / 1_000_000, 1)}s`,
         );
         foundTimes.push(measureTime);
-        if (airborne) {
+        if (takeoffDetected) {
           messages.push(`Search stopped after takeoff (${pythonRound(now / 1_000_000, 1)}s)`);
           break;
         }
@@ -83,11 +107,6 @@ export function findStaticPositionTimes(log) {
     }
 
     now += STEP_US;
-  }
-
-  if (airborne && foundTimes.length > 2) {
-    messages.push("Discarding last stationary position as it is likely the runway");
-    foundTimes.pop();
   }
 
   return { times: foundTimes, messages };
@@ -161,17 +180,15 @@ export function extractBox(log, config) {
   }
 
   if (candidates.length > 2) {
-    messages.push("Found more than two positions at least 5m apart, using last two.");
+    messages.push(
+      `Found ${candidates.length} positions at least 5m apart; choose the pilot and centre positions.`,
+    );
   }
 
   return {
     times,
     entries,
     candidates,
-    box: {
-      pilot: candidates[candidates.length - 2],
-      centre: candidates[candidates.length - 1],
-    },
     messages,
   };
 }
