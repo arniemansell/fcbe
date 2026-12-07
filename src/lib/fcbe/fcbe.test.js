@@ -171,10 +171,11 @@ describe("FCBE analysis", () => {
     expect(findStaticPositionTimes(log).times).toEqual([14_000_000]);
   });
 
-  it("retains the final stationary position when takeoff is detected", () => {
-    const times = Float64Array.from({ length: 57 }, (_, index) => index * 500_000);
+  it("uses eight seconds above 12 metres per second to detect takeoff", () => {
+    const times = Float64Array.from({ length: 81 }, (_, index) => index * 500_000);
     const latitudes = [];
     const altitudes = [];
+    const speeds = [];
     for (const timeUs of times) {
       const seconds = timeUs / 1_000_000;
       let latitude;
@@ -186,22 +187,48 @@ describe("FCBE analysis", () => {
       else if (seconds < 21) latitude = 0.002 + (seconds - 20) * 0.001;
       else latitude = 0.003;
       latitudes.push(latitude);
-      altitudes.push(seconds >= 21 ? 40 : 0);
+      altitudes.push(40);
+      speeds.push(seconds >= 22 && seconds <= 30 ? 13 : 0);
     }
 
     const log = {
       valid: true,
       positions: positions(times, latitudes, altitudes),
       origin: { Lat: 0, Lng: 0, Alt: 0, TimeUS: 0, index: 0 },
-      timeRangeUs: [0, 28_000_000],
+      timeRangeUs: [0, 40_000_000],
+      messages: {
+        GPS: {
+          TimeUS: times,
+          Spd: Float64Array.from(speeds),
+        },
+      },
     };
     const result = findStaticPositionTimes(log);
 
-    expect(result.times).toHaveLength(3);
-    expect(result.times[2]).toBeGreaterThan(result.times[1]);
-    expect(result.messages).not.toContain(
-      "Discarding last stationary position as it is likely the runway",
-    );
+    expect(result.times).toHaveLength(4);
+    expect(result.messages).toContain("Search stopped after takeoff (30s)");
+  });
+
+  it("does not detect takeoff at 12 metres per second or before eight seconds", () => {
+    const times = Float64Array.from({ length: 81 }, (_, index) => index * 500_000);
+    const speeds = Float64Array.from(times, (timeUs) => {
+      const seconds = timeUs / 1_000_000;
+      if (seconds >= 22 && seconds < 30) return 13;
+      if (seconds >= 30) return 12;
+      return 0;
+    });
+    const log = {
+      valid: true,
+      positions: positions(times, times.map(() => 51), times.map(() => 40)),
+      origin: { Lat: 51, Lng: 0, Alt: 0, TimeUS: 0, index: 0 },
+      timeRangeUs: [0, 40_000_000],
+      messages: {
+        GPS: { TimeUS: times, Spd: speeds },
+      },
+    };
+
+    const result = findStaticPositionTimes(log);
+    expect(result.messages.some((message) => message.includes("Search stopped after takeoff"))).toBe(false);
   });
 
   it("uses only the selected position detection method", () => {
