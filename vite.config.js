@@ -7,7 +7,7 @@ export default defineConfig({
   base:
     process.env.GITHUB_ACTIONS === "true" && repositoryName
       ? `/${repositoryName}/`
-      : "/",
+      : "/fcbe/",
   plugins: [svelte()],
   test: {
     environment: "node",
